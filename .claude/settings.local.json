@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//d/proyectodiamondfitnes/**)",
+      "Bash(robocopy diamond-front *)",
+      "Bash(echo \"robocopy exit code: $?\")"
+    ]
+  }
+}
