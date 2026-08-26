@@ -22,14 +22,14 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0a0b;
+  background: #071a34;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2a2a2e;
+  background: #1e4d80;
   border-radius: 8px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a3a3e;
+  background: #2c6296;
 }
 
 .diamond-card {
@@ -37,7 +37,8 @@ body {
 }
 
 .diamond-gradient-text {
-  background: linear-gradient(135deg, #ffffff 0%, #c7c9cc 45%, #8f9296 100%);
+  /* Azul (staff) en vez del gris/plata de diamond-front (usuarios). */
+  background: linear-gradient(135deg, #ffffff 0%, #7dd3fc 45%, #38bdf8 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

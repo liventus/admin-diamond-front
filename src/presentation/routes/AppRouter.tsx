@@ -17,7 +17,7 @@ export function AppRouter() {
       <Route
         path="/admin"
         element={
-          <ProtectedRoute role="admin">
+          <ProtectedRoute allow={['admin', 'editor']}>
             <AdminLayout />
           </ProtectedRoute>
         }

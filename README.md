@@ -1,107 +1,117 @@
-# Diamond Fitness — Front
+# Diamond Fitness — Admin (panel interno)
 
-Plataforma web para que **Diamond Fitness** venda acceso a rutinas de ejercicio en video.
-Este repositorio contiene **solo el frontend**. No hay backend real: toda la
-"base de datos" vive en el `localStorage` del navegador y se simula con un
-retardo de red para que se sienta como una API real.
+Panel de administración de **Diamond Fitness**. Es una app **separada** del
+sitio público ([`../diamond-front`](../diamond-front)) — mismo proyecto de
+Firebase, dominio y despliegue distintos. Ver el
+[README raíz del monorepo](../README.md) para el porqué de la separación.
+
+**Login, roles, planes y videos son reales**: usan **Firebase Authentication**,
+**Firestore** (planes/videos) y **Firebase Storage** (el archivo de cada
+video que subes acá). Solo **suscripciones y pagos** siguen simulados en el
+`localStorage` del navegador (sin backend real).
+
+## 🔒 Solo para staff
+
+Esta app **rechaza a cualquier cuenta que no sea `admin` o `editor`**: si
+alguien inicia sesión aquí con una cuenta que no está en la lista blanca de
+staff, `AuthRepository` la desloguea al toque y `ProtectedRoute` lo manda de
+vuelta al sitio público (`VITE_CONSUMER_APP_URL`) — nunca llega a ver el
+panel, ni de casualidad tocando la URL a mano.
 
 ## ✨ Funcionalidades
 
-- **Login con roles**: administrador y consumidor.
-- **Admin**
-  - Sube "videos" (en realidad registra los IDs de Bunny.net Stream) con
-    título, descripción, categoría, nivel y miniatura.
-  - Crea planes/paquetes por **horas, días o semanas**, con precio y beneficios.
-  - Ve un panel con métricas (videos, planes, clientes con acceso vigente, ingresos).
-  - Ve el estado de suscripción de cada cliente.
-- **Consumidor**
-  - Ve el catálogo de videos (bloqueado con candado si no tiene plan activo).
-  - Compra un plan simulando un pago con **Yape** (formulario con número y
-    código de operación; cualquier número que empiece en 9 con 9 dígitos y
-    un código de 6 dígitos aprueba el pago).
-  - Al pagar, se activa (o extiende) su suscripción y puede reproducir los
-    videos mientras el plan esté vigente.
-  - Ve cuánto tiempo le queda de plan.
+- **Login social**: Google y Facebook (Firebase Authentication). No hay contraseñas.
+- **Dos roles de staff**, dados de alta a mano (máximo 3-4 personas):
+
+| Acción                                   | `admin` | `editor` |
+|-------------------------------------------|:-------:|:--------:|
+| Entrar al panel                            | ✅      | ✅       |
+| Ver dashboard / planes / clientes          | ✅      | ✅ (solo ver) |
+| Crear/editar/eliminar **videos**           | ✅      | ✅       |
+| Crear/editar/eliminar **planes**           | ✅      | 🚫       |
+| Otorgar/revocar **acceso de un cliente**   | ✅      | 🚫       |
+
+  `editor` es el "admin de contenido": entra al mismo panel, ve todo, pero
+  las acciones de Planes y Clientes están ocultas/deshabilitadas — solo
+  puede subir/editar/eliminar videos.
+- **Dashboard**: métricas (videos, planes, clientes registrados, clientes con
+  acceso vigente, ingresos simulados).
+- **Videos**: sube el archivo de video real a Firebase Storage (con barra de
+  progreso), junto con título, descripción, categoría, nivel, duración y
+  miniatura. Reemplazar el archivo de un video existente borra el anterior.
+- **Planes** (solo `admin`): crea y edita paquetes por horas, días o semanas,
+  con precio y beneficios.
+- **Clientes** (solo `admin` otorga/revoca; `editor` solo ve la lista): lista
+  a los usuarios registrados (Firestore) y su acceso vigente; permite
+  otorgar un plan o revocar el acceso sin pasar por Yape.
+
+## 🔐 Cómo se asigna el rol (sin backend, sin Cloud Functions)
+
+Ver el detalle completo en el
+[README raíz](../README.md#roles-y-adminallowlist-sin-backend-sin-cloud-functions).
+En resumen: el correo tiene que existir en la colección `adminAllowlist` de
+Firestore (`adminAllowlist/{correo}` → `{ role: 'admin' | 'editor' }`), dada
+de alta a mano desde la consola de Firebase. Se recalcula en cada login, así
+que quitarle a alguien su entrada lo baja a `consumer` (y por lo tanto lo
+saca de este panel) automáticamente la próxima vez que inicie sesión.
 
 ## 🧱 Arquitectura
 
-Arquitectura por capas (clean-ish), pensada para que conectar un backend real
-más adelante solo implique reemplazar la carpeta `infrastructure/`:
-
 ```
 src/
-├── domain/                # Entidades + contratos (interfaces) de repositorio.
-│   ├── entities/           # User, Video, Plan, Subscription, Payment.
-│   └── repositories/       # I*Repository (independientes de la implementación).
+├── domain/                # Entidades + contratos de repositorio.
+│   ├── entities/           # User (roles + permisos), Video, Plan, Subscription, Payment.
+│   └── repositories/       # I*Repository.
 │
-├── infrastructure/         # Implementación concreta de los contratos del dominio.
-│   ├── storage/             # Wrapper sobre localStorage (simula una base de datos).
-│   ├── mock/                # Datos semilla (usuarios, planes y videos demo).
-│   └── repositories/        # *.mock.ts → implementan las interfaces de domain/
-│                             usando localStorage + delay artificial.
-│                             (Mañana: crear AuthRepository.http.ts, etc. e
-│                             inyectarlo en su lugar sin tocar el resto del app).
+├── infrastructure/
+│   ├── firebase/             # firebaseClient.ts → app/auth/db/storage + providers Google/Facebook.
+│   ├── storage/               # Wrapper sobre localStorage (simula suscripciones/pagos).
+│   ├── mock/                  # Solo inicializa subscriptions/payments vacíos (usuarios, planes y
+│   │                             videos ya NO se siembran acá: viven en Firebase).
+│   └── repositories/          # AuthRepository.firebase.ts, UserDirectory.firebase.ts,
+│                                 PlanRepository.firebase.ts y VideoRepository.firebase.ts (reales,
+│                                 Firestore/Storage) + SubscriptionRepository.mock.ts (localStorage).
 │
-├── presentation/            # Todo lo relacionado a UI/React.
-│   ├── context/AuthContext.tsx
-│   ├── routes/               # AppRouter + ProtectedRoute (guard por rol).
-│   ├── layouts/               # AdminLayout / ConsumerLayout (sidebar + outlet).
-│   ├── pages/admin/            # Dashboard, Videos, Planes, Clientes.
-│   ├── pages/consumer/         # Dashboard, Planes, Checkout Yape, Videos, Player.
-│   └── components/             # UI compartida (Button, Input, Modal, VideoCard...).
+├── presentation/
+│   ├── context/AuthContext.tsx # Se suscribe a Firebase Auth (onAuthStateChanged).
+│   ├── routes/                 # AppRouter + ProtectedRoute (bloquea todo lo que no sea staff).
+│   ├── layouts/AdminLayout.tsx
+│   ├── pages/admin/              # Dashboard, Videos, Planes, Clientes.
+│   └── components/                # UI compartida (Button, Input, Modal, Sidebar...).
 │
-└── shared/                  # Utilidades y hooks transversales (formato de fecha/moneda,
-                              hook useActiveSubscription, etc.)
+└── shared/                  # Utilidades transversales.
 ```
 
-## 🎥 Integración con Bunny.net
+## 🧪 Desarrollo local con Firebase
 
-Cada video guarda `bunnyLibraryId` y `bunnyVideoId` (el GUID del video en
-Bunny Stream). El reproductor construye la URL del iframe embebido así
-(`src/domain/entities/Video.ts`):
+Igual que `diamond-front`: por defecto habla con los emuladores locales
+(`VITE_USE_FIREBASE_EMULATORS=true`). Levántalos desde la raíz del monorepo:
 
+```bash
+docker compose up
 ```
-https://iframe.mediadelivery.net/embed/{bunnyLibraryId}/{bunnyVideoId}
-```
 
-Cuando tengas tu cuenta de Bunny.net Stream, solo necesitas pegar esos dos
-IDs en el formulario "Nuevo video" del panel de administrador — no hace
-falta tocar código.
+La UI del emulador queda en `http://localhost:4000` — ahí puedes crear tu
+propio documento en `adminAllowlist` (ID = tu correo, campo `role: "admin"`)
+para poder entrar a este panel en desarrollo.
 
-## 💳 Pagos (simulados)
+## 🎥 Videos en Firebase Storage
 
-El flujo de pago vive en `CheckoutYapePage` +
-`SubscriptionRepository.mock.ts::payWithYape`. Es una simulación pensada
-para que sea fácil de reemplazar por una pasarela real (Yape/Plin/Culqi/etc.)
-más adelante: valida el formato del número y del código de operación,
-"aprueba" el pago, crea el `Payment` y activa/extiende la `Subscription`
-del usuario calculando la fecha de expiración según la duración del plan.
-
-## 🔑 Usuarios de prueba
-
-| Rol         | Correo            | Contraseña |
-|-------------|--------------------|-----------|
-| Administrador | admin@mail.com   | 123       |
-| Consumidor    | user@mail.com    | 123       |
-
-> Todo es local y de demostración: las contraseñas no están hasheadas ni
-> son seguras a propósito.
+El formulario "Nuevo video" sube el archivo directo a Firebase Storage
+(`videos/{id}/{nombre}`, ver `storage.rules`) con una barra de progreso, y
+guarda `storagePath` + `videoUrl` (la URL de descarga) en el documento de
+Firestore (colección `videos`). `diamond-front` reproduce esa URL en un
+`<video>` nativo, sin servicio de streaming externo. Al reemplazar el
+archivo de un video existente, se borra el anterior; al eliminar un video
+completo, también se borra su archivo en Storage.
 
 ## 🚀 Cómo levantar el proyecto
 
-Requisitos: Node.js 18+ y npm.
-
 ```bash
-# 1. Instalar dependencias
 npm install
-
-# 2. Levantar en modo desarrollo
-npm run dev
+docker compose up   # desde la raíz del monorepo, en otra terminal
+npm run dev          # por defecto en http://localhost:5174 si diamond-front ya usa 5173
 ```
-
-Abre la URL que muestra la terminal (por defecto `http://localhost:5173`).
-
-Otros scripts disponibles:
 
 ```bash
 npm run build     # compila TypeScript y genera el build de producción en dist/
@@ -111,17 +121,30 @@ npm run lint      # corre ESLint
 
 ### Reiniciar los datos de la demo
 
-Los datos (usuarios, planes, videos, suscripciones y pagos) se guardan en
-`localStorage` bajo claves con el prefijo `diamond_fitness:`. Para reiniciar
-todo a los valores semilla, abre las DevTools del navegador → Application →
-Local Storage → elimina esas claves (o ejecuta
-`localStorage.clear()` en la consola) y recarga la página.
+- **Suscripciones y pagos**: `localStorage`, prefijo `diamond_fitness:`
+  (DevTools → Application → Local Storage, o `localStorage.clear()`).
+- **Usuarios, roles, planes y videos**: Firestore/Storage. En dev, bórralos
+  desde la UI del emulador; en producción, desde la consola de Firebase o
+  este mismo panel.
+
+## ⚠️ Limitación actual
+
+Planes y videos ya viven en el mismo Firestore/Storage que usa
+`diamond-front` — lo que subas/edites aquí aparece directo en el sitio
+público. Lo único que sigue separado por app es la simulación de
+**suscripciones y pagos**, que vive en el `localStorage` de cada origen (ver
+[README raíz](../README.md)).
 
 ## 🔌 Conectar un backend real más adelante
 
-1. Crea la implementación real (por ejemplo `AuthRepository.http.ts`) que
-   implemente la interfaz correspondiente en `domain/repositories/`.
-2. Reemplaza la instancia exportada en `infrastructure/repositories/*.mock.ts`
-   (o el import en los componentes/hooks que la usan) por la nueva clase.
-3. El resto de la aplicación (páginas, componentes, contexto de auth) no
-   necesita cambios porque solo conoce las interfaces del dominio.
+Planes y videos ya hablan con un backend real (Firebase). Solo queda
+**suscripciones y pagos** (`SubscriptionRepository.mock.ts`) en localStorage:
+
+1. Crea la implementación real (por ejemplo `SubscriptionRepository.firebase.ts`
+   o `.http.ts`) que implemente `ISubscriptionRepository` en `domain/repositories/`
+   — la autenticación, el directorio de usuarios, los planes y los videos ya
+   hablan con Firebase real.
+2. Reemplaza la instancia exportada en
+   `infrastructure/repositories/SubscriptionRepository.mock.ts` por la nueva clase.
+3. El resto de la aplicación no necesita cambios porque solo conoce las
+   interfaces del dominio.

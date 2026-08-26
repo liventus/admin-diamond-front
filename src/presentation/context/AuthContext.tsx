@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AuthenticatedUser } from '../../domain/entities/User'
-import { authRepository } from '../../infrastructure/repositories/AuthRepository.mock'
+import { authRepository } from '../../infrastructure/repositories/AuthRepository.firebase'
 import { ensureSeeded } from '../../infrastructure/mock/seed'
 
 interface AuthContextValue {
   user: AuthenticatedUser | null
   isLoading: boolean
   isAuthenticated: boolean
-  login: (email: string, password: string) => Promise<AuthenticatedUser>
+  loginWithGoogle: () => Promise<AuthenticatedUser>
+  loginWithFacebook: () => Promise<AuthenticatedUser>
   logout: () => Promise<void>
 }
 
@@ -19,8 +20,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     ensureSeeded()
-    setUser(authRepository.getSession())
-    setIsLoading(false)
+    // Firebase resuelve la sesión de forma asíncrona (persistencia en
+    // IndexedDB); `subscribe` avisa tanto del estado inicial como de
+    // cualquier login/logout posterior. Si la cuenta no es staff, el
+    // repositorio ya la desloguea antes de que llegue aquí.
+    const unsubscribe = authRepository.subscribe((sessionUser) => {
+      setUser(sessionUser)
+      setIsLoading(false)
+    })
+    return unsubscribe
   }, [])
 
   const value = useMemo<AuthContextValue>(
@@ -28,15 +36,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       isLoading,
       isAuthenticated: !!user,
-      login: async (email: string, password: string) => {
-        const loggedUser = await authRepository.login(email, password)
-        setUser(loggedUser)
-        return loggedUser
-      },
-      logout: async () => {
-        await authRepository.logout()
-        setUser(null)
-      },
+      loginWithGoogle: () => authRepository.loginWithGoogle(),
+      loginWithFacebook: () => authRepository.loginWithFacebook(),
+      logout: () => authRepository.logout(),
     }),
     [user, isLoading],
   )

@@ -10,8 +10,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<Variant, string> = {
+  // Azul en vez del blanco/plata de diamond-front: es la app de staff.
   primary:
-    'bg-diamond-white text-diamond-bg hover:bg-diamond-silver shadow-glow disabled:hover:bg-diamond-white',
+    'bg-diamond-sky text-diamond-bg hover:bg-diamond-skyDark shadow-glow disabled:hover:bg-diamond-sky',
   secondary:
     'bg-diamond-surface2 text-diamond-white border border-diamond-border hover:border-diamond-silver/50',
   ghost: 'bg-transparent text-diamond-white hover:bg-diamond-surface2',

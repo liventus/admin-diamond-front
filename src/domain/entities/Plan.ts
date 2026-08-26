@@ -9,6 +9,8 @@ export interface Plan {
   durationType: PlanDurationType
   durationValue: number
   features: string[]
+  /** IDs de `Video` incluidos en este plan. Vacío = incluye TODOS los videos. */
+  videoIds: string[]
   isActive: boolean
   createdAt: string
 }
@@ -30,4 +32,9 @@ export function planDurationInMs(plan: Pick<Plan, 'durationType' | 'durationValu
 export function formatPlanDuration(plan: Pick<Plan, 'durationType' | 'durationValue'>): string {
   const unit = plan.durationValue === 1 ? plan.durationType.replace(/s$/, '') : plan.durationType
   return `${plan.durationValue} ${unit}`
+}
+
+/** `videoIds` vacío = el plan da acceso a todo el catálogo. */
+export function planIncludesVideo(plan: Pick<Plan, 'videoIds'>, videoId: string): boolean {
+  return plan.videoIds.length === 0 || plan.videoIds.includes(videoId)
 }
